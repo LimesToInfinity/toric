@@ -15,6 +15,14 @@ pub(crate) fn apply_1q_masked(amps: &mut [Complex64], t_mask: usize, c_mask: usi
             };
             fast_iteration(n, t_mask, c_mask, apply_rz);
         }
+        Gate::P(phi) => {
+            let phase = Complex64::new(0.0, phi).exp();
+            let n = amps.len();
+            let apply_p = |_i0: usize, i1: usize| {
+                amps[i1] *= phase;
+            };
+            fast_iteration(n, t_mask, c_mask, apply_p);
+        }
         Gate::S => {
             let img = Complex64::new(0.0, 1.0);
             let n = amps.len();
@@ -23,8 +31,24 @@ pub(crate) fn apply_1q_masked(amps: &mut [Complex64], t_mask: usize, c_mask: usi
             };
             fast_iteration(n, t_mask, c_mask, apply_s);
         }
+        Gate::Sdg => {
+            let img = Complex64::new(0.0, -1.0);
+            let n = amps.len();
+            let apply_s = |_i0: usize, i1: usize| {
+                amps[i1] *= img;
+            };
+            fast_iteration(n, t_mask, c_mask, apply_s);
+        }
         Gate::T => {
             let z = Complex64::new(0.0, PI / 4.0).exp();
+            let n = amps.len();
+            let apply_t = |_i0: usize, i1: usize| {
+                amps[i1] *= z;
+            };
+            fast_iteration(n, t_mask, c_mask, apply_t);
+        }
+        Gate::Tdg => {
+            let z = Complex64::new(0.0, -PI / 4.0).exp();
             let n = amps.len();
             let apply_t = |_i0: usize, i1: usize| {
                 amps[i1] *= z;
