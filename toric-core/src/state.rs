@@ -35,13 +35,19 @@ impl StateVector {
         &self.amps
     }
 
+    /// Getter function: Returns mutable reference to the amplitudes (`amps`) of
+    /// `StateVector`.
+    pub fn mut_amplitudes(&mut self) -> &mut Vec<Complex64> {
+        &mut self.amps
+    }
+
     /// Creates a new `StateVector` with `n` qubits and probability of `1` for
     /// the state `|0...0>`.
     pub fn new(n: usize) -> Self {
         Self::basis(n, 0)
     }
 
-    /// Measures qubit `q` in the Z-Basis and uses a random `seed` to collapse
+    /// Measures qubit `q` in the Z-Basis and use a random `seed` to collapse
     /// the state. Renormalizes the other states afterwards.
     pub fn measure(&mut self, q: usize, rng: &mut impl Rng) -> bool {
         assert!(q < self.n, "Only {0} qubits in system", self.n);
@@ -54,10 +60,9 @@ impl StateVector {
         outcome
     }
 
-    /// Apply gate `g` to qubit `t` respecting the control mask `c_mask` built
-    /// from control qubits. The control mask represents which qubits have to
-    /// be in state `1` for the gate to be applied.
-    /// Applies the gate `g` to target qubit `t`.
+    /// Apply gate `g` to qubit `t` respecting potential control qubits `c`.
+    /// All control qubits `c` have to be in state 1, for the gate `g` to be
+    /// applied to target qubit `t`.
     /// # Examples
     /// ```
     /// // Applying a Hadamard gate to a single qubit.
@@ -66,68 +71,25 @@ impl StateVector {
     /// # use num_complex::Complex64;
     /// # use std::f64::consts::FRAC_1_SQRT_2;
     /// let mut sv = StateVector::new(1);
-    /// sv.apply_1q(0, Gate::H);
+    /// sv.apply_1q(None, 0, Gate::H);
     /// assert_eq!(*sv.amplitudes(), vec![Complex64::new(FRAC_1_SQRT_2, 0.0); 2]);
     /// ```
-    pub fn apply_1q(&mut self, t: usize, g: Gate) {
-        let t_mask = 1usize << t;
-        kernels::apply::apply_1q_masked(&mut self.amps, t_mask, 0, g);
-    }
-
-    /// Applies the 1-qubit gate `g` to target qubit `t` if control qubits `c`
-    /// are all 1 else does nothing.
-    /// # Examples
-    /// ```
-    /// # use toric_core::gates::Gate;
-    /// # use toric_core::state::StateVector;
-    /// # use num_complex::Complex64;
-    /// # use std::f64::consts::FRAC_1_SQRT_2;
-    ///
-    /// // |000>
-    /// let mut sv = StateVector::new(3);
-    /// // 1/sqrt(2) (|0> + |1>)|00>
-    /// sv.apply_1q(0, Gate::H);
-    /// // 1/sqrt(2) (|000> + |110>)
-    /// sv.controlled_gate(&[0], 1, Gate::X);
-    ///
-    /// let check_amplitudes = vec![
-    ///     FRAC_1_SQRT_2 * Complex64::new(1.0, 0.0)
-    ///     , Complex64::new(0.0, 0.0)
-    ///     , Complex64::new(0.0, 0.0)
-    ///     , FRAC_1_SQRT_2 * Complex64::new(1.0, 0.0)
-    ///     , Complex64::new(0.0, 0.0)
-    ///     , Complex64::new(0.0, 0.0)
-    ///     , Complex64::new(0.0, 0.0)
-    ///     , Complex64::new(0.0, 0.0)
-    /// ];
-    ///
-    /// assert!(sv.amplitudes() == &check_amplitudes);
-    /// ```
-    pub fn controlled_gate(&mut self, c: &[usize], t: usize, g: Gate) {
-        assert!(t < self.n, "Only {0} qubits in system", self.n);
-        for i in c.iter() {
-            assert!(*i != t, "Control qubit must differ from target qubit");
-            assert!(*i < self.n, "Only {0} qubits in system", self.n);
-        }
-        let t_mask = 1usize << t;
-        let c_mask: usize = c.iter().fold(0, |m, &i| m | 1 << i);
-        kernels::apply::apply_1q_masked(&mut self.amps, t_mask, c_mask, g);
-    }
-
-    pub fn swap(&mut self, q1: usize, q2: usize) {
+    pub fn apply_1q(&mut self, c: Option<&[usize]>, t: usize, g: Gate) {
         assert!(
-            q1 < self.n && q2 < self.n,
-            "Only {0} qubits in system",
-            self.n
+            g.arity() == 1,
+            "Gate arity must be one but is {0}!",
+            g.arity()
         );
-        assert!(q1 != q2, "Qubit can't be swapped with itself");
-        let q1_mask = 1usize << q1;
-        let q2_mask = 1usize << q2;
-        for i in 0..self.amps.len() {
-            if (i & q1_mask == 0) && (i & q2_mask != 0) {
-                self.amps.swap(i, (i | q1_mask) ^ q2_mask);
-            }
-        }
+        kernels::apply::apply_1q_masked(self, c, t, g);
+    }
+
+    pub fn apply_2q(&mut self, c: Option<&[usize]>, t: [usize; 2], g: Gate) {
+        assert!(
+            g.arity() == 2,
+            "Gate arity must be two but is {0}!",
+            g.arity()
+        );
+        kernels::apply::apply_2q_masked(self, c, t, g);
     }
 }
 
@@ -147,7 +109,7 @@ mod test {
             Complex64::new(1.0 / 2.0, 0.0),
             Complex64::new(1.0 / 2.0, 0.0),
         ];
-        sv.apply_1q(0, Gate::RZ(PI));
+        sv.apply_1q(None, 0, Gate::RZ(PI));
         let sv_check = vec![
             Complex64::new(0.0, -1.0 / 2.0),
             Complex64::new(0.0, 1.0 / 2.0),
@@ -172,7 +134,7 @@ mod test {
             Complex64::new(1.0 / 2.0, 0.0),
             Complex64::new(1.0 / 2.0, 0.0),
         ];
-        sv.apply_1q(0, Gate::S);
+        sv.apply_1q(None, 0, Gate::S);
         let sv_check = vec![
             Complex64::new(1.0 / 2.0, 0.0),
             Complex64::new(0.0, 1.0 / 2.0),
@@ -191,7 +153,7 @@ mod test {
             Complex64::new(1.0 / 2.0, 0.0),
             Complex64::new(1.0 / 2.0, 0.0),
         ];
-        sv.apply_1q(0, Gate::T);
+        sv.apply_1q(None, 0, Gate::T);
         let sv_check = vec![
             Complex64::new(1.0 / 2.0, 0.0),
             Complex64::new(0.0, PI / 4.0).exp().scale(1.0 / 2.0),
@@ -210,7 +172,7 @@ mod test {
             Complex64::new(-1.0 / 2.0, 0.0),
             Complex64::new(1.0 / 2.0, 0.0),
         ];
-        sv.apply_1q(0, Gate::X);
+        sv.apply_1q(None, 0, Gate::X);
         let sv_check = vec![
             Complex64::new(1.0 / 2.0, 0.0),
             Complex64::new(-1.0 / 2.0, 0.0),
@@ -229,7 +191,7 @@ mod test {
             Complex64::new(1.0 / 2.0, 0.0),
             Complex64::new(-1.0 / 2.0, 0.0),
         ];
-        sv.apply_1q(0, Gate::Y);
+        sv.apply_1q(None, 0, Gate::Y);
         let sv_check = vec![
             Complex64::new(0.0, 1.0 / 2.0),
             Complex64::new(0.0, 1.0 / 2.0),
@@ -248,7 +210,7 @@ mod test {
             Complex64::new(1.0 / 2.0, 0.0),
             Complex64::new(-1.0 / 2.0, 0.0),
         ];
-        sv.apply_1q(0, Gate::Z);
+        sv.apply_1q(None, 0, Gate::Z);
         let sv_check = vec![
             Complex64::new(1.0 / 2.0, 0.0),
             Complex64::new(1.0 / 2.0, 0.0),
@@ -274,17 +236,17 @@ mod test {
     fn cnot() {
         let mut sv = StateVector::basis(5, 1);
         let controlled_not_sv = StateVector::basis(5, 3);
-        sv.controlled_gate(&[0], 1, Gate::X);
+        sv.apply_1q(Some(&[0]), 1, Gate::X);
         assert!(sv.amps == controlled_not_sv.amps);
     }
 
     #[test]
     fn toffoli() {
         let mut sv = StateVector::new(3);
-        sv.apply_1q(0, Gate::H);
-        sv.controlled_gate(&[0], 1, Gate::X);
+        sv.apply_1q(None, 0, Gate::H);
+        sv.apply_1q(Some(&[0]), 1, Gate::X);
         // Toffoli gate
-        sv.controlled_gate(&[0, 1], 2, Gate::X);
+        sv.apply_1q(Some(&[0, 1]), 2, Gate::X);
 
         let check_amps = vec![
             Complex64::new(FRAC_1_SQRT_2, 0.0),
@@ -305,15 +267,15 @@ mod test {
         let q1 = 0;
         let q2 = 2;
         let swapped_sv = StateVector::basis(5, 4);
-        sv.swap(q1, q2);
+        sv.apply_2q(None, [q1, q2], Gate::Swap);
         assert!(sv.amps == swapped_sv.amps);
     }
 
     #[test]
     fn measure() {
         let mut sv = StateVector::new(2);
-        sv.apply_1q(0, Gate::H);
-        sv.apply_1q(1, Gate::H);
+        sv.apply_1q(None, 0, Gate::H);
+        sv.apply_1q(None, 1, Gate::H);
         let mut rng = ChaCha8Rng::seed_from_u64(40_317);
         let result = sv.measure(1, &mut rng);
         assert!(result);
