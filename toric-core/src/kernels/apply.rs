@@ -6,6 +6,7 @@ use std::f64::consts::PI;
 pub(crate) fn apply_1q_masked(state: &mut StateVector, c: Option<&[usize]>, t: usize, g: Gate) {
     // Fast paths
     match g {
+        Gate::I => (),
         Gate::RZ(theta) => {
             let z = Complex64::new(0.0, theta / 2.0).exp();
             let z_c = z.conj();
@@ -114,7 +115,7 @@ pub(crate) fn apply_1q_masked(state: &mut StateVector, c: Option<&[usize]>, t: u
             fast_1q_iteration(n, t, c, apply_generic);
         }
         // Two qubit gates.
-        Gate::Swap | Gate::ISwap | Gate::ISwapDg | Gate::Matrix2(_) => (),
+        Gate::I2 | Gate::Swap | Gate::ISwap | Gate::ISwapDg | Gate::Matrix2(_) => (),
     }
 }
 
@@ -126,6 +127,7 @@ pub(crate) fn apply_2q_masked(
 ) {
     match g {
         Gate::H
+        | Gate::I
         | Gate::S
         | Gate::Sdg
         | Gate::X
@@ -141,6 +143,7 @@ pub(crate) fn apply_2q_masked(
         | Gate::RZ(_)
         | Gate::P(_)
         | Gate::Matrix1(_) => (),
+        Gate::I2 => (),
         Gate::Swap | Gate::ISwap | Gate::ISwapDg => {
             let n = state.size();
             let amps = state.mut_amplitudes();
@@ -194,12 +197,7 @@ pub(crate) fn apply_2q_masked(
 /// the control qubits `c`. The more control qubits |C| the bigger the
 /// reduction. Instead of iterating through 2^n, it only iterates through
 /// 2^(n - 1 - |C|) amplitudes.
-fn fast_1q_iteration(
-    n: usize,
-    t: usize,
-    c: Option<&[usize]>,
-    mut apply_gate: impl FnMut(usize),
-) {
+fn fast_1q_iteration(n: usize, t: usize, c: Option<&[usize]>, mut apply_gate: impl FnMut(usize)) {
     assert!(t < n, "Only {0} qubits in system", n);
     if let Some(controls) = c {
         for i in controls {
