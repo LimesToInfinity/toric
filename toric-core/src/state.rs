@@ -31,14 +31,14 @@ impl StateVector {
 
     /// Getter function: Returns reference to the amplitudes (`amps`) of
     /// `StateVector`.
-    pub fn amplitudes(&self) -> &Vec<Complex64> {
-        &self.amps
+    pub fn amplitudes(&self) -> &[Complex64] {
+        &self.amps[..]
     }
 
     /// Getter function: Returns mutable reference to the amplitudes (`amps`) of
     /// `StateVector`.
-    pub fn mut_amplitudes(&mut self) -> &mut Vec<Complex64> {
-        &mut self.amps
+    pub(crate) fn mut_amplitudes(&mut self) -> &mut [Complex64] {
+        &mut self.amps[..]
     }
 
     /// Creates a new `StateVector` with `n` qubits and probability of `1` for

@@ -448,13 +448,13 @@ mod test {
     #[test]
     fn unitary_i() {
         let res = (Gate::I * Gate::I.adjoint()).unwrap();
-        debug_assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
+        assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
     #[test]
     fn unitary_i2() {
         let res = (Gate::I2 * Gate::I2.adjoint()).unwrap();
-        debug_assert!(res.matrix2() == Gate::I2.matrix2(), "{:?}", res.matrix2());
+        assert!(res.matrix2() == Gate::I2.matrix2(), "{:?}", res.matrix2());
     }
 
     #[test]
@@ -462,7 +462,7 @@ mod test {
         let res = (Gate::RX(100.0) * Gate::RX(100.0).adjoint()).unwrap();
         let res_matrix = res.matrix1().unwrap();
         let diff = (res_matrix[0][0] + res_matrix[1][1] - 2.0).norm();
-        debug_assert!(diff < 1e-15, "{:?}", res_matrix);
+        assert!(diff < 1e-15, "{:?}", res_matrix);
     }
 
     #[test]
@@ -470,7 +470,7 @@ mod test {
         let res = (Gate::RY(100.0) * Gate::RY(100.0).adjoint()).unwrap();
         let res_matrix = res.matrix1().unwrap();
         let diff = (res_matrix[0][0] + res_matrix[1][1] - 2.0).norm();
-        debug_assert!(diff < 1e-15, "{:?}", res_matrix);
+        assert!(diff < 1e-15, "{:?}", res_matrix);
     }
 
     #[test]
@@ -478,7 +478,7 @@ mod test {
         let res = (Gate::RZ(100.0) * Gate::RZ(100.0).adjoint()).unwrap();
         let res_matrix = res.matrix1().unwrap();
         let diff = (res_matrix[0][0] + res_matrix[1][1] - 2.0).norm();
-        debug_assert!(diff < 1e-15, "{:?}", res_matrix);
+        assert!(diff < 1e-15, "{:?}", res_matrix);
     }
 
     #[test]
@@ -486,68 +486,68 @@ mod test {
         let res = (Gate::P(100.0) * Gate::P(100.0).adjoint()).unwrap();
         let res_matrix = res.matrix1().unwrap();
         let diff = (res_matrix[0][0] + res_matrix[1][1] - 2.0).norm();
-        debug_assert!(diff < 1e-15, "{:?}", res_matrix);
+        assert!(diff < 1e-15, "{:?}", res_matrix);
     }
 
     #[test]
     fn unitary_s() {
         let res = (Gate::S * Gate::S.adjoint()).unwrap();
-        debug_assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
+        assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
     #[test]
     fn unitary_sdg() {
         let res = (Gate::Sdg * Gate::Sdg.adjoint()).unwrap();
-        debug_assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
+        assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
     #[test]
     fn unitary_t() {
         let res = (Gate::T * Gate::T.adjoint()).unwrap();
-        debug_assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
+        assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
     #[test]
     fn unitary_tdg() {
         let res = (Gate::Tdg * Gate::Tdg.adjoint()).unwrap();
-        debug_assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
+        assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
     #[test]
     fn unitary_u() {
         let res =
             (Gate::U(PI, PI / 2.0, PI / 2.0) * Gate::U(PI, PI / 2.0, PI / 2.0).adjoint()).unwrap();
-        debug_assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
+        assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
     #[test]
     fn unitary_x() {
         let res = (Gate::X * Gate::X.adjoint()).unwrap();
-        debug_assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
+        assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
     #[test]
     fn unitary_xsqr() {
         let res = (Gate::Xsqr * Gate::Xsqr.adjoint()).unwrap();
-        debug_assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
+        assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
     #[test]
     fn unitary_xsqrdg() {
         let res = (Gate::XsqrDg * Gate::XsqrDg.adjoint()).unwrap();
-        debug_assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
+        assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
     #[test]
     fn unitary_y() {
         let res = (Gate::Y * Gate::Y.adjoint()).unwrap();
-        debug_assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
+        assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
     #[test]
     fn unitary_z() {
         let res = (Gate::Z * Gate::Z.adjoint()).unwrap();
-        debug_assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
+        assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
     #[test]
@@ -557,25 +557,25 @@ mod test {
             [Complex64::new(0.0, 0.0), Complex64::new(0.0, 1.0)],
         ];
         let res = (Gate::Matrix1(m) * Gate::Matrix1(m).adjoint()).unwrap();
-        debug_assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
+        assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
     #[test]
     fn unitary_swap() {
         let res = (Gate::Swap * Gate::Swap.adjoint()).unwrap();
-        debug_assert!(res.matrix2() == Gate::I2.matrix2(), "{:?}", res.matrix2());
+        assert!(res.matrix2() == Gate::I2.matrix2(), "{:?}", res.matrix2());
     }
 
     #[test]
     fn unitary_iswap() {
         let res = (Gate::ISwap * Gate::ISwap.adjoint()).unwrap();
-        debug_assert!(res.matrix2() == Gate::I2.matrix2(), "{:?}", res.matrix2());
+        assert!(res.matrix2() == Gate::I2.matrix2(), "{:?}", res.matrix2());
     }
 
     #[test]
     fn unitary_iswapdg() {
         let res = (Gate::ISwapDg * Gate::ISwapDg.adjoint()).unwrap();
-        debug_assert!(res.matrix2() == Gate::I2.matrix2(), "{:?}", res.matrix2());
+        assert!(res.matrix2() == Gate::I2.matrix2(), "{:?}", res.matrix2());
     }
 
     #[test]
@@ -607,6 +607,6 @@ mod test {
             ],
         ];
         let res = (Gate::Matrix2(iswap) * Gate::Matrix2(iswap).adjoint()).unwrap();
-        debug_assert!(res.matrix2() == Gate::I2.matrix2(), "{:?}", res.matrix2());
+        assert!(res.matrix2() == Gate::I2.matrix2(), "{:?}", res.matrix2());
     }
 }
