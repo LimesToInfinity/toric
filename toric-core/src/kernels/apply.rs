@@ -1,20 +1,17 @@
 use crate::gates::Gate;
-use crate::state::StateVector;
 use num_complex::Complex64;
 use std::f64::consts::PI;
 
 /// Depending on the given gate `g`, builts the closure needed for
 /// `fast_1q_iteration` to be applied.
-pub(crate) fn apply_1q_masked(state: &mut StateVector, c: &[usize], t: usize, g: Gate) {
+pub(crate) fn apply_1q_masked(n: usize, amps: &mut [Complex64], c: &[usize], t: usize, g: Gate) {
     // Fast paths
     match g {
         Gate::I => (),
         Gate::RZ(theta) => {
             let z = Complex64::new(0.0, theta / 2.0).exp();
             let z_c = z.conj();
-            let n = state.size();
             let t_mask = 1 << t;
-            let amps = state.mut_amplitudes();
             let apply_rz = |i0: usize| {
                 amps[i0] *= z_c;
                 amps[i0 | t_mask] *= z
@@ -23,8 +20,6 @@ pub(crate) fn apply_1q_masked(state: &mut StateVector, c: &[usize], t: usize, g:
         }
         Gate::P(phi) => {
             let phase = Complex64::new(0.0, phi).exp();
-            let n = state.size();
-            let amps = state.mut_amplitudes();
             let t_mask = 1 << t;
             let apply_p = |i0: usize| {
                 amps[i0 | t_mask] *= phase;
@@ -33,8 +28,6 @@ pub(crate) fn apply_1q_masked(state: &mut StateVector, c: &[usize], t: usize, g:
         }
         Gate::S => {
             let img = Complex64::new(0.0, 1.0);
-            let n = state.size();
-            let amps = state.mut_amplitudes();
             let t_mask = 1 << t;
             let apply_s = |i0: usize| {
                 amps[i0 | t_mask] *= img;
@@ -43,8 +36,6 @@ pub(crate) fn apply_1q_masked(state: &mut StateVector, c: &[usize], t: usize, g:
         }
         Gate::Sdg => {
             let img = Complex64::new(0.0, -1.0);
-            let n = state.size();
-            let amps = state.mut_amplitudes();
             let t_mask = 1 << t;
             let apply_s = |i0: usize| {
                 amps[i0 | t_mask] *= img;
@@ -53,8 +44,6 @@ pub(crate) fn apply_1q_masked(state: &mut StateVector, c: &[usize], t: usize, g:
         }
         Gate::T => {
             let z = Complex64::new(0.0, PI / 4.0).exp();
-            let n = state.size();
-            let amps = state.mut_amplitudes();
             let t_mask = 1 << t;
             let apply_t = |i0: usize| {
                 amps[i0 | t_mask] *= z;
@@ -63,8 +52,6 @@ pub(crate) fn apply_1q_masked(state: &mut StateVector, c: &[usize], t: usize, g:
         }
         Gate::Tdg => {
             let z = Complex64::new(0.0, -PI / 4.0).exp();
-            let n = state.size();
-            let amps = state.mut_amplitudes();
             let t_mask = 1 << t;
             let apply_t = |i0: usize| {
                 amps[i0 | t_mask] *= z;
@@ -72,8 +59,6 @@ pub(crate) fn apply_1q_masked(state: &mut StateVector, c: &[usize], t: usize, g:
             fast_1q_iteration(n, t, c, apply_t);
         }
         Gate::X => {
-            let n = state.size();
-            let amps = state.mut_amplitudes();
             let t_mask = 1 << t;
             let apply_x = |i0: usize| amps.swap(i0, i0 | t_mask);
             fast_1q_iteration(n, t, c, apply_x);
@@ -81,8 +66,6 @@ pub(crate) fn apply_1q_masked(state: &mut StateVector, c: &[usize], t: usize, g:
         Gate::Y => {
             let img = Complex64::new(0.0, 1.0);
             let img_conj = img.conj();
-            let n = state.size();
-            let amps = state.mut_amplitudes();
             let t_mask = 1 << t;
             let apply_y = |i0: usize| {
                 amps.swap(i0, i0 | t_mask);
@@ -92,8 +75,6 @@ pub(crate) fn apply_1q_masked(state: &mut StateVector, c: &[usize], t: usize, g:
             fast_1q_iteration(n, t, c, apply_y);
         }
         Gate::Z => {
-            let n = state.size();
-            let amps = state.mut_amplitudes();
             let t_mask = 1 << t;
             let apply_z = |i0: usize| amps[i0 | t_mask] *= -1.0;
             fast_1q_iteration(n, t, c, apply_z);
@@ -106,8 +87,6 @@ pub(crate) fn apply_1q_masked(state: &mut StateVector, c: &[usize], t: usize, g:
         | Gate::XsqrDg
         | Gate::Matrix1(_) => {
             let u = g.matrix1().unwrap();
-            let n = state.size();
-            let amps = state.mut_amplitudes();
             let t_mask = 1 << t;
             let apply_generic = |i0: usize| {
                 let (a0, a1) = (amps[i0], amps[i0 | t_mask]);
@@ -123,7 +102,7 @@ pub(crate) fn apply_1q_masked(state: &mut StateVector, c: &[usize], t: usize, g:
 
 /// Depending on the given gate `g`, hands over the closure needed for
 /// `fast_2q_iteration` to be applied.
-pub(crate) fn apply_2q_masked(state: &mut StateVector, c: &[usize], t: [usize; 2], g: Gate) {
+pub(crate) fn apply_2q_masked(n: usize, amps: &mut [Complex64], c: &[usize], t: [usize; 2], g: Gate) {
     match g {
         Gate::H
         | Gate::I
@@ -144,8 +123,6 @@ pub(crate) fn apply_2q_masked(state: &mut StateVector, c: &[usize], t: [usize; 2
         | Gate::Matrix1(_) => (),
         Gate::I2 => (),
         Gate::Swap | Gate::ISwap | Gate::ISwapDg => {
-            let n = state.size();
-            let amps = state.mut_amplitudes();
             let factor = match g {
                 Gate::Swap => Complex64::new(1.0, 0.0),
                 Gate::ISwap => Complex64::new(0.0, 1.0),
@@ -168,8 +145,6 @@ pub(crate) fn apply_2q_masked(state: &mut StateVector, c: &[usize], t: [usize; 2
         Gate::Matrix2(u) => {
             let t1_mask = 1 << t[0];
             let t2_mask = 1 << t[1];
-            let n = state.size();
-            let amps = state.mut_amplitudes();
             let apply_gate = |i: usize| {
                 let (a0, a1, a2, a3) = (
                     amps[i],
