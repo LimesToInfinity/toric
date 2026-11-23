@@ -3,7 +3,9 @@ use crate::state::StateVector;
 use num_complex::Complex64;
 use std::f64::consts::PI;
 
-pub(crate) fn apply_1q_masked(state: &mut StateVector, c: Option<&[usize]>, t: usize, g: Gate) {
+/// Depending on the given gate `g`, builts the closure needed for
+/// `fast_1q_iteration` to be applied.
+pub(crate) fn apply_1q_masked(state: &mut StateVector, c: &[usize], t: usize, g: Gate) {
     // Fast paths
     match g {
         Gate::I => (),
@@ -119,12 +121,9 @@ pub(crate) fn apply_1q_masked(state: &mut StateVector, c: Option<&[usize]>, t: u
     }
 }
 
-pub(crate) fn apply_2q_masked(
-    state: &mut StateVector,
-    c: Option<&[usize]>,
-    t: [usize; 2],
-    g: Gate,
-) {
+/// Depending on the given gate `g`, hands over the closure needed for
+/// `fast_2q_iteration` to be applied.
+pub(crate) fn apply_2q_masked(state: &mut StateVector, c: &[usize], t: [usize; 2], g: Gate) {
     match g {
         Gate::H
         | Gate::I
@@ -197,20 +196,10 @@ pub(crate) fn apply_2q_masked(
 /// the control qubits `c`. The more control qubits |C| the bigger the
 /// reduction. Instead of iterating through 2^n, it only iterates through
 /// 2^(n - 1 - |C|) amplitudes.
-fn fast_1q_iteration(n: usize, t: usize, c: Option<&[usize]>, mut apply_gate: impl FnMut(usize)) {
-    assert!(t < n, "Only {0} qubits in system", n);
-    if let Some(controls) = c {
-        for i in controls {
-            assert!(*i != t, "Control qubit must differ from target qubit");
-            assert!(*i < n, "Only {0} qubits in system", n);
-        }
-    }
-    let c_mask: usize = match c {
-        Some(controls) => controls.iter().fold(0, |m, &i| m | 1 << i),
-        None => 0,
-    };
+fn fast_1q_iteration(n: usize, t: usize, c: &[usize], mut apply_gate: impl FnMut(usize)) {
     let state_len = 1 << n;
     let t_mask = 1 << t;
+    let c_mask = c.iter().fold(0, |m, &i| m | 1 << i);
     let f = usize::MAX ^ c_mask ^ t_mask;
     let mut s = 0;
     loop {
@@ -230,30 +219,11 @@ fn fast_1q_iteration(n: usize, t: usize, c: Option<&[usize]>, mut apply_gate: im
 /// the control qubits `c`. The more control qubits |C| the bigger the
 /// improvement. Instead of iterating through 2^n, it only iterates through
 /// 2^(n - 2 - |C|) amplitudes.
-fn fast_2q_iteration(
-    n: usize,
-    t: [usize; 2],
-    c: Option<&[usize]>,
-    mut apply_gate: impl FnMut(usize),
-) {
-    assert!(t[0] < n && t[1] < n, "Only {0} qubits in system", n);
-    assert!(t[0] != t[1], "Target qubits must differ");
-    if let Some(controls) = c {
-        for i in controls {
-            assert!(
-                *i != t[0] && *i != t[1],
-                "Control qubits must differ from target qubits"
-            );
-            assert!(*i < n, "Only {0} qubits in system", n);
-        }
-    }
+fn fast_2q_iteration(n: usize, t: [usize; 2], c: &[usize], mut apply_gate: impl FnMut(usize)) {
     let state_len = 1 << n;
     let t1_mask = 1 << t[0];
     let t2_mask = 1 << t[1];
-    let c_mask: usize = match c {
-        Some(controls) => controls.iter().fold(0, |m, &i| m | 1 << i),
-        None => 0,
-    };
+    let c_mask = c.iter().fold(0, |m, &i| m | 1 << i);
     let f = usize::MAX ^ c_mask ^ t1_mask ^ t2_mask;
     let mut s = 0;
     loop {

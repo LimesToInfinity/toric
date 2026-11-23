@@ -1,6 +1,5 @@
 use num_complex::Complex64;
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
-use std::ops::Mul;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Gate {
@@ -46,52 +45,36 @@ pub enum Gate {
     ISwap,
     /// Adjoint of 2-qubit ISWAP gate
     ISwapDg,
-    /// Custom 2-qubit gate
+    /// Custom 2-qubit gate. The index convention is little endian.
+    /// This means that column `i` of this matrix will be multiplied with every
+    /// state vector amplitude for which the state of target_qubit 1 (`s1`) and
+    /// and state of target_qubit 2 (`s2`) fulfill `|...s1s2...> = |...i...>`
+    /// for `i` in binary representation.
     Matrix2([[Complex64; 4]; 4]),
 }
 
-impl Mul for Gate {
-    type Output = Option<Self>;
-    fn mul(self, g: Self) -> Self::Output {
-        if self.arity() == g.arity() {
-            match self.arity() {
-                1 => {
-                    let mut result = [[Complex64::new(0.0, 0.0); 2]; 2];
-                    let m1 = self.matrix1().unwrap();
-                    let m2 = g.matrix1().unwrap();
-                    for (i, m1_row) in m1.iter().enumerate() {
-                        for (j, m2_row) in m2.iter().enumerate() {
-                            for (k, m2_elem) in m2_row.iter().enumerate() {
-                                result[i][k] += m1_row[j] * *m2_elem;
-                            }
-                        }
-                    }
-                    Some(Gate::Matrix1(result))
-                }
-                2 => {
-                    let mut result = [[Complex64::new(0.0, 0.0); 4]; 4];
-                    let m1 = self.matrix2().unwrap();
-                    let m2 = g.matrix2().unwrap();
-                    for (i, m1_row) in m1.iter().enumerate() {
-                        for (j, m2_row) in m2.iter().enumerate() {
-                            for (k, m2_elem) in m2_row.iter().enumerate() {
-                                result[i][k] += m1_row[j] * *m2_elem;
-                            }
-                        }
-                    }
-                    Some(Gate::Matrix2(result))
-                }
-                _ => {
-                    unreachable!();
-                }
-            }
-        } else {
-            None
-        }
-    }
+/// Matrix product `a · b` of two N×N matrices.
+fn matmul<const N: usize>(a: &[[Complex64; N]; N], b: &[[Complex64; N]; N]) -> [[Complex64; N]; N] {
+    std::array::from_fn(|i| std::array::from_fn(|k| (0..N).map(|j| a[i][j] * b[j][k]).sum()))
 }
 
 impl Gate {
+    /// Given two gates of equal arity, returns a new gate, either `Matrix1` or
+    /// `Matrix2`, holding the product of their individual gate matrices as its
+    /// own matrix representation. The call `g1.compound(g2)` would result in
+    /// Some(Matrix1/Matrix2(g1_matrix * g2_matrix)).
+    /// If gates have different arity `None` will be returned.
+    pub fn compound(&self, g2: Self) -> Option<Self> {
+        self.matrix1()
+            .zip(g2.matrix1())
+            .map(|(a, b)| Gate::Matrix1(matmul(&a, &b)))
+            .or_else(|| {
+                self.matrix2()
+                    .zip(g2.matrix2())
+                    .map(|(a, b)| Gate::Matrix2(matmul(&a, &b)))
+            })
+    }
+
     /// Returns arity of a gate.
     pub const fn arity(&self) -> u8 {
         match self {
@@ -116,7 +99,7 @@ impl Gate {
         }
     }
 
-    /// Returns the matrix representation of a 1-qubit gate.
+    /// Returns the matrix representation of 2-qubit gates.
     pub fn matrix1(&self) -> Option<[[Complex64; 2]; 2]> {
         match self {
             Self::H => Some([
@@ -233,6 +216,7 @@ impl Gate {
         }
     }
 
+    /// Returns the matrix representation of 2-qubit gates.
     pub fn matrix2(&self) -> Option<[[Complex64; 4]; 4]> {
         match self {
             Self::H
@@ -447,19 +431,19 @@ mod test {
 
     #[test]
     fn unitary_i() {
-        let res = (Gate::I * Gate::I.adjoint()).unwrap();
+        let res = Gate::I.compound(Gate::I.adjoint()).unwrap();
         assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
     #[test]
     fn unitary_i2() {
-        let res = (Gate::I2 * Gate::I2.adjoint()).unwrap();
+        let res = Gate::I2.compound(Gate::I2.adjoint()).unwrap();
         assert!(res.matrix2() == Gate::I2.matrix2(), "{:?}", res.matrix2());
     }
 
     #[test]
     fn unitary_rx() {
-        let res = (Gate::RX(100.0) * Gate::RX(100.0).adjoint()).unwrap();
+        let res = Gate::RX(100.0).compound(Gate::RX(100.0).adjoint()).unwrap();
         let res_matrix = res.matrix1().unwrap();
         let diff = (res_matrix[0][0] + res_matrix[1][1] - 2.0).norm();
         assert!(diff < 1e-15, "{:?}", res_matrix);
@@ -467,7 +451,7 @@ mod test {
 
     #[test]
     fn unitary_ry() {
-        let res = (Gate::RY(100.0) * Gate::RY(100.0).adjoint()).unwrap();
+        let res = Gate::RY(100.0).compound(Gate::RY(100.0).adjoint()).unwrap();
         let res_matrix = res.matrix1().unwrap();
         let diff = (res_matrix[0][0] + res_matrix[1][1] - 2.0).norm();
         assert!(diff < 1e-15, "{:?}", res_matrix);
@@ -475,7 +459,7 @@ mod test {
 
     #[test]
     fn unitary_rz() {
-        let res = (Gate::RZ(100.0) * Gate::RZ(100.0).adjoint()).unwrap();
+        let res = Gate::RZ(100.0).compound(Gate::RZ(100.0).adjoint()).unwrap();
         let res_matrix = res.matrix1().unwrap();
         let diff = (res_matrix[0][0] + res_matrix[1][1] - 2.0).norm();
         assert!(diff < 1e-15, "{:?}", res_matrix);
@@ -483,7 +467,7 @@ mod test {
 
     #[test]
     fn unitary_p() {
-        let res = (Gate::P(100.0) * Gate::P(100.0).adjoint()).unwrap();
+        let res = Gate::P(100.0).compound(Gate::P(100.0).adjoint()).unwrap();
         let res_matrix = res.matrix1().unwrap();
         let diff = (res_matrix[0][0] + res_matrix[1][1] - 2.0).norm();
         assert!(diff < 1e-15, "{:?}", res_matrix);
@@ -491,62 +475,63 @@ mod test {
 
     #[test]
     fn unitary_s() {
-        let res = (Gate::S * Gate::S.adjoint()).unwrap();
+        let res = Gate::S.compound(Gate::S.adjoint()).unwrap();
         assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
     #[test]
     fn unitary_sdg() {
-        let res = (Gate::Sdg * Gate::Sdg.adjoint()).unwrap();
+        let res = Gate::Sdg.compound(Gate::Sdg.adjoint()).unwrap();
         assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
     #[test]
     fn unitary_t() {
-        let res = (Gate::T * Gate::T.adjoint()).unwrap();
+        let res = Gate::T.compound(Gate::T.adjoint()).unwrap();
         assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
     #[test]
     fn unitary_tdg() {
-        let res = (Gate::Tdg * Gate::Tdg.adjoint()).unwrap();
+        let res = Gate::Tdg.compound(Gate::Tdg.adjoint()).unwrap();
         assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
     #[test]
     fn unitary_u() {
-        let res =
-            (Gate::U(PI, PI / 2.0, PI / 2.0) * Gate::U(PI, PI / 2.0, PI / 2.0).adjoint()).unwrap();
+        let res = Gate::U(PI, PI / 2.0, PI / 2.0)
+            .compound(Gate::U(PI, PI / 2.0, PI / 2.0).adjoint())
+            .unwrap();
         assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
     #[test]
     fn unitary_x() {
-        let res = (Gate::X * Gate::X.adjoint()).unwrap();
+        let res = Gate::X.compound(Gate::X.adjoint()).unwrap();
         assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
     #[test]
     fn unitary_xsqr() {
-        let res = (Gate::Xsqr * Gate::Xsqr.adjoint()).unwrap();
+        let res = Gate::Xsqr.compound(Gate::Xsqr.adjoint()).unwrap();
         assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
     #[test]
     fn unitary_xsqrdg() {
-        let res = (Gate::XsqrDg * Gate::XsqrDg.adjoint()).unwrap();
+        let res = Gate::XsqrDg.compound(Gate::XsqrDg.adjoint()).unwrap();
         assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
     #[test]
     fn unitary_y() {
-        let res = (Gate::Y * Gate::Y.adjoint()).unwrap();
+        let res = Gate::Y.compound(Gate::Y.adjoint()).unwrap();
         assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
     #[test]
     fn unitary_z() {
-        let res = (Gate::Z * Gate::Z.adjoint()).unwrap();
+        let res = Gate::Z.compound(Gate::Z.adjoint()).unwrap();
         assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
@@ -556,25 +541,27 @@ mod test {
             [Complex64::new(0.0, 1.0), Complex64::new(0.0, 0.0)],
             [Complex64::new(0.0, 0.0), Complex64::new(0.0, 1.0)],
         ];
-        let res = (Gate::Matrix1(m) * Gate::Matrix1(m).adjoint()).unwrap();
+        let res = Gate::Matrix1(m)
+            .compound(Gate::Matrix1(m).adjoint())
+            .unwrap();
         assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
     #[test]
     fn unitary_swap() {
-        let res = (Gate::Swap * Gate::Swap.adjoint()).unwrap();
+        let res = Gate::Swap.compound(Gate::Swap.adjoint()).unwrap();
         assert!(res.matrix2() == Gate::I2.matrix2(), "{:?}", res.matrix2());
     }
 
     #[test]
     fn unitary_iswap() {
-        let res = (Gate::ISwap * Gate::ISwap.adjoint()).unwrap();
+        let res = Gate::ISwap.compound(Gate::ISwap.adjoint()).unwrap();
         assert!(res.matrix2() == Gate::I2.matrix2(), "{:?}", res.matrix2());
     }
 
     #[test]
     fn unitary_iswapdg() {
-        let res = (Gate::ISwapDg * Gate::ISwapDg.adjoint()).unwrap();
+        let res = Gate::ISwapDg.compound(Gate::ISwapDg.adjoint()).unwrap();
         assert!(res.matrix2() == Gate::I2.matrix2(), "{:?}", res.matrix2());
     }
 
@@ -606,7 +593,9 @@ mod test {
                 Complex64::new(1.0, 0.0),
             ],
         ];
-        let res = (Gate::Matrix2(iswap) * Gate::Matrix2(iswap).adjoint()).unwrap();
+        let res = Gate::Matrix2(iswap)
+            .compound(Gate::Matrix2(iswap).adjoint())
+            .unwrap();
         assert!(res.matrix2() == Gate::I2.matrix2(), "{:?}", res.matrix2());
     }
 }
