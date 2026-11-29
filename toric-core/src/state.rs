@@ -1,6 +1,7 @@
 use crate::gates::Gate;
 use crate::kernels;
 use num_complex::Complex64;
+use num_traits::{One, Zero};
 use rand_core::Rng;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -19,8 +20,8 @@ impl StateVector {
     pub fn basis(n: usize, index: usize) -> Self {
         assert!(n <= Self::MAX_QUBITS, "Too many qubits: {n}");
         assert!(index < 1 << n);
-        let mut amps = vec![Complex64::new(0.0, 0.0); 1 << n];
-        amps[index] = Complex64::new(1.0, 0.0);
+        let mut amps = vec![Complex64::zero(); 1 << n];
+        amps[index] = Complex64::one();
         Self { n, amps }
     }
 
@@ -31,8 +32,8 @@ impl StateVector {
 
     /// Getter function: Returns reference to the amplitudes (`amps`) of
     /// `StateVector`.
-    pub fn amplitudes(&self) -> &Vec<Complex64> {
-        &self.amps
+    pub fn amplitudes(&self) -> &[Complex64] {
+        &self.amps[..]
     }
 
     /// Creates a new `StateVector` with `n` qubits and probability of `1` for
@@ -41,8 +42,9 @@ impl StateVector {
         Self::basis(n, 0)
     }
 
-    /// Measures qubit `q` in the Z-Basis and uses a random `seed` to collapse
-    /// the state. Renormalizes the other states afterwards.
+    /// Measures qubit `q` in the Z-Basis, using a `Rng` to draw values from a
+    /// uniform distribution, collapsing the state. Renormalizes the other
+    /// states afterwards.
     pub fn measure(&mut self, q: usize, rng: &mut impl Rng) -> bool {
         assert!(q < self.n, "Only {0} qubits in system", self.n);
         let m_mask = 1usize << q;
@@ -54,10 +56,9 @@ impl StateVector {
         outcome
     }
 
-    /// Apply gate `g` to qubit `t` respecting the control mask `c_mask` built
-    /// from control qubits. The control mask represents which qubits have to
-    /// be in state `1` for the gate to be applied.
-    /// Applies the gate `g` to target qubit `t`.
+    /// Applies 1-qubit gate `g` to qubit `t` respecting potential control
+    /// qubits `c`. All control qubits `c` have to be in state 1, for the gate
+    /// `g` to be applied to target qubit `t`.
     /// # Examples
     /// ```
     /// // Applying a Hadamard gate to a single qubit.
@@ -66,68 +67,44 @@ impl StateVector {
     /// # use num_complex::Complex64;
     /// # use std::f64::consts::FRAC_1_SQRT_2;
     /// let mut sv = StateVector::new(1);
-    /// sv.apply_1q(0, Gate::H);
+    /// sv.apply_1q(&[], 0, Gate::H);
     /// assert_eq!(*sv.amplitudes(), vec![Complex64::new(FRAC_1_SQRT_2, 0.0); 2]);
     /// ```
-    pub fn apply_1q(&mut self, t: usize, g: Gate) {
-        let t_mask = 1usize << t;
-        kernels::apply::apply_1q_masked(&mut self.amps, t_mask, 0, g);
-    }
-
-    /// Applies the 1-qubit gate `g` to target qubit `t` if control qubits `c`
-    /// are all 1 else does nothing.
-    /// # Examples
-    /// ```
-    /// # use toric_core::gates::Gate;
-    /// # use toric_core::state::StateVector;
-    /// # use num_complex::Complex64;
-    /// # use std::f64::consts::FRAC_1_SQRT_2;
-    ///
-    /// // |000>
-    /// let mut sv = StateVector::new(3);
-    /// // 1/sqrt(2) (|0> + |1>)|00>
-    /// sv.apply_1q(0, Gate::H);
-    /// // 1/sqrt(2) (|000> + |110>)
-    /// sv.controlled_gate(&[0], 1, Gate::X);
-    ///
-    /// let check_amplitudes = vec![
-    ///     FRAC_1_SQRT_2 * Complex64::new(1.0, 0.0)
-    ///     , Complex64::new(0.0, 0.0)
-    ///     , Complex64::new(0.0, 0.0)
-    ///     , FRAC_1_SQRT_2 * Complex64::new(1.0, 0.0)
-    ///     , Complex64::new(0.0, 0.0)
-    ///     , Complex64::new(0.0, 0.0)
-    ///     , Complex64::new(0.0, 0.0)
-    ///     , Complex64::new(0.0, 0.0)
-    /// ];
-    ///
-    /// assert!(sv.amplitudes() == &check_amplitudes);
-    /// ```
-    pub fn controlled_gate(&mut self, c: &[usize], t: usize, g: Gate) {
-        assert!(t < self.n, "Only {0} qubits in system", self.n);
-        for i in c.iter() {
-            assert!(*i != t, "Control qubit must differ from target qubit");
-            assert!(*i < self.n, "Only {0} qubits in system", self.n);
-        }
-        let t_mask = 1usize << t;
-        let c_mask: usize = c.iter().fold(0, |m, &i| m | 1 << i);
-        kernels::apply::apply_1q_masked(&mut self.amps, t_mask, c_mask, g);
-    }
-
-    pub fn swap(&mut self, q1: usize, q2: usize) {
+    pub fn apply_1q(&mut self, c: &[usize], t: usize, g: Gate) {
+        let n = self.size();
         assert!(
-            q1 < self.n && q2 < self.n,
-            "Only {0} qubits in system",
-            self.n
+            g.arity() == 1,
+            "Gate arity must be one but is {0}!",
+            g.arity()
         );
-        assert!(q1 != q2, "Qubit can't be swapped with itself");
-        let q1_mask = 1usize << q1;
-        let q2_mask = 1usize << q2;
-        for i in 0..self.amps.len() {
-            if (i & q1_mask == 0) && (i & q2_mask != 0) {
-                self.amps.swap(i, (i | q1_mask) ^ q2_mask);
-            }
+        assert!(t < n, "Only {0} qubits in system", n);
+        for i in c {
+            assert!(*i != t, "Control qubit must differ from target qubit");
+            assert!(*i < n, "Only {0} qubits in system", n);
         }
+        kernels::apply::apply_1q_masked(n, &mut self.amps[..], c, t, g);
+    }
+
+    /// Applies 1-qubit gate `g` to qubit `t` respecting potential control
+    /// qubits `c`. All control qubits `c` have to be in state 1, for the gate
+    /// `g` to be applied to target qubit `t`.
+    pub fn apply_2q(&mut self, c: &[usize], t: [usize; 2], g: Gate) {
+        let n = self.size();
+        assert!(
+            g.arity() == 2,
+            "Gate arity must be two but is {0}!",
+            g.arity()
+        );
+        assert!(t[0] < n && t[1] < n, "Only {0} qubits in system", n);
+        assert!(t[0] != t[1], "Target qubits must differ");
+        for i in c {
+            assert!(
+                *i != t[0] && *i != t[1],
+                "Control qubits must differ from target qubits"
+            );
+            assert!(*i < n, "Only {0} qubits in system", n);
+        }
+        kernels::apply::apply_2q_masked(n, &mut self.amps[..], c, t, g);
     }
 }
 
@@ -139,6 +116,75 @@ mod test {
     use std::f64::consts::{FRAC_1_SQRT_2, PI};
 
     #[test]
+    fn fast_paths_h() {
+        let mut sv = StateVector::new(2);
+        sv.amps = vec![
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+        ];
+        sv.apply_1q(&[], 0, Gate::H);
+        let sv_check = vec![
+            Complex64::new(FRAC_1_SQRT_2, 0.0),
+            Complex64::zero(),
+            Complex64::new(FRAC_1_SQRT_2, 0.0),
+            Complex64::zero(),
+        ];
+        assert!(sv.amps == sv_check);
+    }
+
+    #[test]
+    fn fast_paths_rx() {
+        let mut sv = StateVector::new(2);
+        sv.amps = vec![
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+        ];
+        sv.apply_1q(&[], 0, Gate::RX(PI));
+        let sv_check = vec![
+            Complex64::new(0.0, -1.0 / 2.0),
+            Complex64::new(0.0, -1.0 / 2.0),
+            Complex64::new(0.0, -1.0 / 2.0),
+            Complex64::new(0.0, -1.0 / 2.0),
+        ];
+        let amp_diff: f64 = sv_check
+            .into_iter()
+            .enumerate()
+            .map(|(i, x)| (x - sv.amplitudes()[i]).norm())
+            .sum();
+
+        assert!(amp_diff < 1e-15);
+    }
+
+    #[test]
+    fn fast_paths_ry() {
+        let mut sv = StateVector::new(2);
+        sv.amps = vec![
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+        ];
+        sv.apply_1q(&[], 0, Gate::RY(PI));
+        let sv_check = vec![
+            Complex64::new(-1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(-1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+        ];
+        let amp_diff: f64 = sv_check
+            .into_iter()
+            .enumerate()
+            .map(|(i, x)| (x - sv.amplitudes()[i]).norm())
+            .sum();
+
+        assert!(amp_diff < 1e-15);
+    }
+
+    #[test]
     fn fast_paths_rz() {
         let mut sv = StateVector::new(2);
         sv.amps = vec![
@@ -147,7 +193,7 @@ mod test {
             Complex64::new(1.0 / 2.0, 0.0),
             Complex64::new(1.0 / 2.0, 0.0),
         ];
-        sv.apply_1q(0, Gate::RZ(PI));
+        sv.apply_1q(&[], 0, Gate::RZ(PI));
         let sv_check = vec![
             Complex64::new(0.0, -1.0 / 2.0),
             Complex64::new(0.0, 1.0 / 2.0),
@@ -164,6 +210,25 @@ mod test {
     }
 
     #[test]
+    fn fast_paths_p() {
+        let mut sv = StateVector::new(2);
+        sv.amps = vec![
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+        ];
+        sv.apply_1q(&[], 0, Gate::P(PI / 8.0));
+        let sv_check = vec![
+            Complex64::new(1.0 / 2.0, 0.0),
+            1.0 / 2.0 * Complex64::new(0.0, PI / 8.0).exp(),
+            Complex64::new(1.0 / 2.0, 0.0),
+            1.0 / 2.0 * Complex64::new(0.0, PI / 8.0).exp(),
+        ];
+        assert!(sv.amps == sv_check);
+    }
+
+    #[test]
     fn fast_paths_s() {
         let mut sv = StateVector::new(2);
         sv.amps = vec![
@@ -172,12 +237,31 @@ mod test {
             Complex64::new(1.0 / 2.0, 0.0),
             Complex64::new(1.0 / 2.0, 0.0),
         ];
-        sv.apply_1q(0, Gate::S);
+        sv.apply_1q(&[], 0, Gate::S);
         let sv_check = vec![
             Complex64::new(1.0 / 2.0, 0.0),
             Complex64::new(0.0, 1.0 / 2.0),
             Complex64::new(1.0 / 2.0, 0.0),
             Complex64::new(0.0, 1.0 / 2.0),
+        ];
+        assert!(sv.amps == sv_check);
+    }
+
+    #[test]
+    fn fast_paths_sdg() {
+        let mut sv = StateVector::new(2);
+        sv.amps = vec![
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+        ];
+        sv.apply_1q(&[], 0, Gate::Sdg);
+        let sv_check = vec![
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(0.0, -1.0 / 2.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(0.0, -1.0 / 2.0),
         ];
         assert!(sv.amps == sv_check);
     }
@@ -191,14 +275,58 @@ mod test {
             Complex64::new(1.0 / 2.0, 0.0),
             Complex64::new(1.0 / 2.0, 0.0),
         ];
-        sv.apply_1q(0, Gate::T);
+        sv.apply_1q(&[], 0, Gate::T);
         let sv_check = vec![
             Complex64::new(1.0 / 2.0, 0.0),
-            Complex64::new(0.0, PI / 4.0).exp().scale(1.0 / 2.0),
+            1.0 / 2.0 * Complex64::new(0.0, PI / 4.0).exp(),
             Complex64::new(1.0 / 2.0, 0.0),
-            Complex64::new(0.0, PI / 4.0).exp().scale(1.0 / 2.0),
+            1.0 / 2.0 * Complex64::new(0.0, PI / 4.0).exp(),
         ];
         assert!(sv.amps == sv_check);
+    }
+
+    #[test]
+    fn fast_paths_tdg() {
+        let mut sv = StateVector::new(2);
+        sv.amps = vec![
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+        ];
+        sv.apply_1q(&[], 0, Gate::Tdg);
+        let sv_check = vec![
+            Complex64::new(1.0 / 2.0, 0.0),
+            1.0 / 2.0 * Complex64::new(0.0, -PI / 4.0).exp(),
+            Complex64::new(1.0 / 2.0, 0.0),
+            1.0 / 2.0 * Complex64::new(0.0, -PI / 4.0).exp(),
+        ];
+        assert!(sv.amps == sv_check);
+    }
+
+    #[test]
+    fn fast_paths_u() {
+        let mut sv = StateVector::new(2);
+        sv.amps = vec![
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+        ];
+        sv.apply_1q(&[], 0, Gate::U(PI, PI / 2.0, PI / 2.0));
+        let sv_check = vec![
+            Complex64::new(0.0, -1.0 / 2.0),
+            Complex64::new(0.0, 1.0 / 2.0),
+            Complex64::new(0.0, -1.0 / 2.0),
+            Complex64::new(0.0, 1.0 / 2.0),
+        ];
+        let amp_diff: f64 = sv_check
+            .into_iter()
+            .enumerate()
+            .map(|(i, x)| (x - sv.amplitudes()[i]).norm())
+            .sum();
+
+        assert!(amp_diff < 1e-15);
     }
 
     #[test]
@@ -210,12 +338,50 @@ mod test {
             Complex64::new(-1.0 / 2.0, 0.0),
             Complex64::new(1.0 / 2.0, 0.0),
         ];
-        sv.apply_1q(0, Gate::X);
+        sv.apply_1q(&[], 0, Gate::X);
         let sv_check = vec![
             Complex64::new(1.0 / 2.0, 0.0),
             Complex64::new(-1.0 / 2.0, 0.0),
             Complex64::new(1.0 / 2.0, 0.0),
             Complex64::new(-1.0 / 2.0, 0.0),
+        ];
+        assert!(sv.amps == sv_check);
+    }
+
+    #[test]
+    fn fast_paths_xsqr() {
+        let mut sv = StateVector::new(2);
+        sv.amps = vec![
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(-1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(-1.0 / 2.0, 0.0),
+        ];
+        sv.apply_1q(&[], 0, Gate::SX);
+        let sv_check = vec![
+            Complex64::new(0.0, 1.0 / 2.0),
+            Complex64::new(0.0, -1.0 / 2.0),
+            Complex64::new(0.0, 1.0 / 2.0),
+            Complex64::new(0.0, -1.0 / 2.0),
+        ];
+        assert!(sv.amps == sv_check);
+    }
+
+    #[test]
+    fn fast_paths_xsqrdg() {
+        let mut sv = StateVector::new(2);
+        sv.amps = vec![
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(-1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(-1.0 / 2.0, 0.0),
+        ];
+        sv.apply_1q(&[], 0, Gate::SXDg);
+        let sv_check = vec![
+            Complex64::new(0.0, -1.0 / 2.0),
+            Complex64::new(0.0, 1.0 / 2.0),
+            Complex64::new(0.0, -1.0 / 2.0),
+            Complex64::new(0.0, 1.0 / 2.0),
         ];
         assert!(sv.amps == sv_check);
     }
@@ -229,7 +395,7 @@ mod test {
             Complex64::new(1.0 / 2.0, 0.0),
             Complex64::new(-1.0 / 2.0, 0.0),
         ];
-        sv.apply_1q(0, Gate::Y);
+        sv.apply_1q(&[], 0, Gate::Y);
         let sv_check = vec![
             Complex64::new(0.0, 1.0 / 2.0),
             Complex64::new(0.0, 1.0 / 2.0),
@@ -248,7 +414,7 @@ mod test {
             Complex64::new(1.0 / 2.0, 0.0),
             Complex64::new(-1.0 / 2.0, 0.0),
         ];
-        sv.apply_1q(0, Gate::Z);
+        sv.apply_1q(&[], 0, Gate::Z);
         let sv_check = vec![
             Complex64::new(1.0 / 2.0, 0.0),
             Complex64::new(1.0 / 2.0, 0.0),
@@ -259,61 +425,156 @@ mod test {
     }
 
     #[test]
+    fn fast_paths_matrix() {
+        let mut sv = StateVector::new(2);
+        sv.amps = vec![
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(-1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(-1.0 / 2.0, 0.0),
+        ];
+        sv.apply_1q(
+            &[],
+            0,
+            Gate::Matrix1([
+                [Complex64::zero(), Complex64::one()],
+                [Complex64::one(), Complex64::zero()],
+            ]),
+        );
+        let sv_check = vec![
+            Complex64::new(-1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+            Complex64::new(-1.0 / 2.0, 0.0),
+            Complex64::new(1.0 / 2.0, 0.0),
+        ];
+        assert!(sv.amps == sv_check);
+    }
+
+    #[test]
+    fn fast_paths_swap() {
+        let mut sv = StateVector::basis(5, 1);
+        let swapped_sv = StateVector::basis(5, 4);
+        sv.apply_2q(&[], [0, 2], Gate::Swap);
+        assert!(sv.amps == swapped_sv.amps);
+    }
+
+    #[test]
+    fn fast_paths_controlled_swap() {
+        let mut sv = StateVector::basis(3, 2);
+        sv.apply_1q(&[], 0, Gate::H);
+        sv.apply_2q(&[0], [1, 2], Gate::Swap);
+        let sv_check = [
+            Complex64::zero(),
+            Complex64::zero(),
+            FRAC_1_SQRT_2 * Complex64::one(),
+            Complex64::zero(),
+            Complex64::zero(),
+            FRAC_1_SQRT_2 * Complex64::one(),
+            Complex64::zero(),
+            Complex64::zero(),
+        ];
+        assert!(sv.amps == sv_check, "{:#?}", sv.amps);
+    }
+
+    #[test]
+    fn fast_paths_iswap() {
+        let mut sv = StateVector::basis(5, 1);
+        let mut swapped_sv = StateVector::basis(5, 4);
+        swapped_sv.apply_1q(&[], 2, Gate::S);
+        sv.apply_2q(&[], [0, 2], Gate::ISwap);
+        assert!(sv.amps == swapped_sv.amps);
+    }
+
+    #[test]
+    fn fast_paths_iswapdg() {
+        let mut sv = StateVector::basis(5, 1);
+        let mut swapped_sv = StateVector::basis(5, 4);
+        swapped_sv.apply_1q(&[], 2, Gate::Sdg);
+        sv.apply_2q(&[], [0, 2], Gate::ISwapDg);
+        assert!(sv.amps == swapped_sv.amps);
+    }
+
+    #[test]
+    fn fast_paths_matrix2() {
+        let mut sv = StateVector::basis(5, 1);
+        let iswapdg = [
+            [
+                Complex64::one(),
+                Complex64::zero(),
+                Complex64::zero(),
+                Complex64::zero(),
+            ],
+            [
+                Complex64::zero(),
+                Complex64::zero(),
+                -Complex64::i(),
+                Complex64::zero(),
+            ],
+            [
+                Complex64::zero(),
+                -Complex64::i(),
+                Complex64::zero(),
+                Complex64::zero(),
+            ],
+            [
+                Complex64::zero(),
+                Complex64::zero(),
+                Complex64::zero(),
+                Complex64::one(),
+            ],
+        ];
+        let mut swapped_sv = StateVector::basis(5, 4);
+        swapped_sv.apply_1q(&[], 2, Gate::Sdg);
+        sv.apply_2q(&[], [0, 2], Gate::Matrix2(iswapdg));
+        assert!(sv.amps == swapped_sv.amps);
+    }
+
+    #[test]
     fn new_state_vector() {
         let sv = StateVector::new(5);
-        assert!(sv.amps[0] == Complex64::new(1.0, 0.0));
+        assert!(sv.amps[0] == Complex64::one());
     }
 
     #[test]
     fn custom_state_vector() {
         let sv = StateVector::basis(5, 4);
-        assert!(sv.amps[4] == Complex64::new(1.0, 0.0));
+        assert!(sv.amps[4] == Complex64::one());
     }
 
     #[test]
     fn cnot() {
         let mut sv = StateVector::basis(5, 1);
         let controlled_not_sv = StateVector::basis(5, 3);
-        sv.controlled_gate(&[0], 1, Gate::X);
+        sv.apply_1q(&[0], 1, Gate::X);
         assert!(sv.amps == controlled_not_sv.amps);
     }
 
     #[test]
     fn toffoli() {
         let mut sv = StateVector::new(3);
-        sv.apply_1q(0, Gate::H);
-        sv.controlled_gate(&[0], 1, Gate::X);
+        sv.apply_1q(&[], 0, Gate::H);
+        sv.apply_1q(&[0], 1, Gate::X);
         // Toffoli gate
-        sv.controlled_gate(&[0, 1], 2, Gate::X);
+        sv.apply_1q(&[0, 1], 2, Gate::X);
 
         let check_amps = vec![
-            Complex64::new(FRAC_1_SQRT_2, 0.0),
-            Complex64::new(0.0, 0.0),
-            Complex64::new(0.0, 0.0),
-            Complex64::new(0.0, 0.0),
-            Complex64::new(0.0, 0.0),
-            Complex64::new(0.0, 0.0),
-            Complex64::new(0.0, 0.0),
-            Complex64::new(FRAC_1_SQRT_2, 0.0),
+            FRAC_1_SQRT_2 * Complex64::one(),
+            Complex64::zero(),
+            Complex64::zero(),
+            Complex64::zero(),
+            Complex64::zero(),
+            Complex64::zero(),
+            Complex64::zero(),
+            FRAC_1_SQRT_2 * Complex64::one(),
         ];
         assert!(sv.amps == check_amps);
     }
 
     #[test]
-    fn swap() {
-        let mut sv = StateVector::basis(5, 1);
-        let q1 = 0;
-        let q2 = 2;
-        let swapped_sv = StateVector::basis(5, 4);
-        sv.swap(q1, q2);
-        assert!(sv.amps == swapped_sv.amps);
-    }
-
-    #[test]
     fn measure() {
         let mut sv = StateVector::new(2);
-        sv.apply_1q(0, Gate::H);
-        sv.apply_1q(1, Gate::H);
+        sv.apply_1q(&[], 0, Gate::H);
+        sv.apply_1q(&[], 1, Gate::H);
         let mut rng = ChaCha8Rng::seed_from_u64(40_317);
         let result = sv.measure(1, &mut rng);
         assert!(result);

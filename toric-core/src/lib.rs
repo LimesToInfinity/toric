@@ -3,5 +3,5 @@
 //! The state vector structure convention used within Toric is little Endian.
 
 pub mod gates;
-pub mod kernels;
+pub(crate) mod kernels;
 pub mod state;
