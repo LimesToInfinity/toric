@@ -1,4 +1,5 @@
 use num_complex::Complex64;
+use num_traits::{One, Zero};
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -30,9 +31,9 @@ pub enum Gate {
     /// Pauli X gate
     X,
     /// Square root of X gate
-    Xsqr,
-    /// Adjoint of Xsqr
-    XsqrDg,
+    SX,
+    /// Adjoint of SX
+    SXDg,
     /// Pauli Y gate
     Y,
     /// Pauli Z gate
@@ -83,8 +84,8 @@ impl Gate {
             | Self::S
             | Self::Sdg
             | Self::X
-            | Self::Xsqr
-            | Self::XsqrDg
+            | Self::SX
+            | Self::SXDg
             | Self::Y
             | Self::Z
             | Self::T
@@ -113,8 +114,8 @@ impl Gate {
                 ],
             ]),
             Self::I => Some([
-                [Complex64::new(1.0, 0.0), Complex64::new(0.0, 0.0)],
-                [Complex64::new(0.0, 0.0), Complex64::new(1.0, 0.0)],
+                [Complex64::one(), Complex64::zero()],
+                [Complex64::zero(), Complex64::one()],
             ]),
             Self::RX(theta) => {
                 let (s, c) = (theta / 2.0).sin_cos();
@@ -131,40 +132,28 @@ impl Gate {
                 ])
             }
             Self::RZ(theta) => Some([
-                [
-                    Complex64::new(0.0, -theta / 2.0).exp(),
-                    Complex64::new(0.0, 0.0),
-                ],
-                [
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, theta / 2.0).exp(),
-                ],
+                [Complex64::new(0.0, -theta / 2.0).exp(), Complex64::zero()],
+                [Complex64::zero(), Complex64::new(0.0, theta / 2.0).exp()],
             ]),
             Self::P(phi) => Some([
-                [Complex64::new(1.0, 0.0), Complex64::new(0.0, 0.0)],
-                [Complex64::new(0.0, 0.0), Complex64::new(0.0, *phi).exp()],
+                [Complex64::one(), Complex64::zero()],
+                [Complex64::zero(), Complex64::new(0.0, *phi).exp()],
             ]),
             Self::S => Some([
-                [Complex64::new(1.0, 0.0), Complex64::new(0.0, 0.0)],
-                [Complex64::new(0.0, 0.0), Complex64::new(0.0, 1.0)],
+                [Complex64::one(), Complex64::zero()],
+                [Complex64::zero(), Complex64::i()],
             ]),
             Self::Sdg => Some([
-                [Complex64::new(1.0, 0.0), Complex64::new(0.0, 0.0)],
-                [Complex64::new(0.0, 0.0), Complex64::new(0.0, -1.0)],
+                [Complex64::one(), Complex64::zero()],
+                [Complex64::zero(), -Complex64::i()],
             ]),
             Self::T => Some([
-                [Complex64::new(1.0, 0.0), Complex64::new(0.0, 0.0)],
-                [
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, PI / 4.0).exp(),
-                ],
+                [Complex64::one(), Complex64::zero()],
+                [Complex64::zero(), Complex64::new(0.0, PI / 4.0).exp()],
             ]),
             Self::Tdg => Some([
-                [Complex64::new(1.0, 0.0), Complex64::new(0.0, 0.0)],
-                [
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, -PI / 4.0).exp(),
-                ],
+                [Complex64::one(), Complex64::zero()],
+                [Complex64::zero(), Complex64::new(0.0, -PI / 4.0).exp()],
             ]),
             Self::U(theta, phi, lambda) => {
                 let (s, c) = (theta / 2.0).sin_cos();
@@ -180,10 +169,10 @@ impl Gate {
                 ])
             }
             Self::X => Some([
-                [Complex64::new(0.0, 0.0), Complex64::new(1.0, 0.0)],
-                [Complex64::new(1.0, 0.0), Complex64::new(0.0, 0.0)],
+                [Complex64::zero(), Complex64::one()],
+                [Complex64::one(), Complex64::zero()],
             ]),
-            Self::Xsqr => Some([
+            Self::SX => Some([
                 [
                     1.0 / 2.0 * Complex64::new(1.0, 1.0),
                     1.0 / 2.0 * Complex64::new(1.0, -1.0),
@@ -193,7 +182,7 @@ impl Gate {
                     1.0 / 2.0 * Complex64::new(1.0, 1.0),
                 ],
             ]),
-            Self::XsqrDg => Some([
+            Self::SXDg => Some([
                 [
                     1.0 / 2.0 * Complex64::new(1.0, -1.0),
                     1.0 / 2.0 * Complex64::new(1.0, 1.0),
@@ -204,12 +193,12 @@ impl Gate {
                 ],
             ]),
             Self::Y => Some([
-                [Complex64::new(0.0, 0.0), Complex64::new(0.0, -1.0)],
-                [Complex64::new(0.0, 1.0), Complex64::new(0.0, 0.0)],
+                [Complex64::zero(), -Complex64::i()],
+                [Complex64::i(), Complex64::zero()],
             ]),
             Self::Z => Some([
-                [Complex64::new(1.0, 0.0), Complex64::new(0.0, 0.0)],
-                [Complex64::new(0.0, 0.0), Complex64::new(-1.0, 0.0)],
+                [Complex64::one(), Complex64::zero()],
+                [Complex64::zero(), Complex64::new(-1.0, 0.0)],
             ]),
             Self::Matrix1(m) => Some(*m),
             Self::I2 | Self::Swap | Self::ISwap | Self::ISwapDg | Self::Matrix2(_) => None,
@@ -231,113 +220,113 @@ impl Gate {
             | Self::Tdg
             | Self::U(_, _, _)
             | Self::X
-            | Self::Xsqr
-            | Self::XsqrDg
+            | Self::SX
+            | Self::SXDg
             | Self::Y
             | Self::Z
             | Self::Matrix1(_) => None,
             Self::I2 => Some([
                 [
-                    Complex64::new(1.0, 0.0),
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 0.0),
+                    Complex64::one(),
+                    Complex64::zero(),
+                    Complex64::zero(),
+                    Complex64::zero(),
                 ],
                 [
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(1.0, 0.0),
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 0.0),
+                    Complex64::zero(),
+                    Complex64::one(),
+                    Complex64::zero(),
+                    Complex64::zero(),
                 ],
                 [
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(1.0, 0.0),
-                    Complex64::new(0.0, 0.0),
+                    Complex64::zero(),
+                    Complex64::zero(),
+                    Complex64::one(),
+                    Complex64::zero(),
                 ],
                 [
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(1.0, 0.0),
+                    Complex64::zero(),
+                    Complex64::zero(),
+                    Complex64::zero(),
+                    Complex64::one(),
                 ],
             ]),
             Self::Swap => Some([
                 [
-                    Complex64::new(1.0, 0.0),
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 0.0),
+                    Complex64::one(),
+                    Complex64::zero(),
+                    Complex64::zero(),
+                    Complex64::zero(),
                 ],
                 [
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(1.0, 0.0),
-                    Complex64::new(0.0, 0.0),
+                    Complex64::zero(),
+                    Complex64::zero(),
+                    Complex64::one(),
+                    Complex64::zero(),
                 ],
                 [
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(1.0, 0.0),
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 0.0),
+                    Complex64::zero(),
+                    Complex64::one(),
+                    Complex64::zero(),
+                    Complex64::zero(),
                 ],
                 [
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(1.0, 0.0),
+                    Complex64::zero(),
+                    Complex64::zero(),
+                    Complex64::zero(),
+                    Complex64::one(),
                 ],
             ]),
             Self::ISwap => Some([
                 [
-                    Complex64::new(1.0, 0.0),
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 0.0),
+                    Complex64::one(),
+                    Complex64::zero(),
+                    Complex64::zero(),
+                    Complex64::zero(),
                 ],
                 [
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 1.0),
-                    Complex64::new(0.0, 0.0),
+                    Complex64::zero(),
+                    Complex64::zero(),
+                    Complex64::i(),
+                    Complex64::zero(),
                 ],
                 [
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 1.0),
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 0.0),
+                    Complex64::zero(),
+                    Complex64::i(),
+                    Complex64::zero(),
+                    Complex64::zero(),
                 ],
                 [
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(1.0, 0.0),
+                    Complex64::zero(),
+                    Complex64::zero(),
+                    Complex64::zero(),
+                    Complex64::one(),
                 ],
             ]),
             Self::ISwapDg => Some([
                 [
-                    Complex64::new(1.0, 0.0),
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 0.0),
+                    Complex64::one(),
+                    Complex64::zero(),
+                    Complex64::zero(),
+                    Complex64::zero(),
                 ],
                 [
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, -1.0),
-                    Complex64::new(0.0, 0.0),
+                    Complex64::zero(),
+                    Complex64::zero(),
+                    -Complex64::i(),
+                    Complex64::zero(),
                 ],
                 [
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, -1.0),
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 0.0),
+                    Complex64::zero(),
+                    -Complex64::i(),
+                    Complex64::zero(),
+                    Complex64::zero(),
                 ],
                 [
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(0.0, 0.0),
-                    Complex64::new(1.0, 0.0),
+                    Complex64::zero(),
+                    Complex64::zero(),
+                    Complex64::zero(),
+                    Complex64::one(),
                 ],
             ]),
             Self::Matrix2(m) => Some(*m),
@@ -357,8 +346,8 @@ impl Gate {
             Self::RX(theta) => Self::RX(-theta),
             Self::RY(theta) => Self::RY(-theta),
             Self::RZ(theta) => Self::RZ(-theta),
-            Self::Xsqr => Self::XsqrDg,
-            Self::XsqrDg => Self::Xsqr,
+            Self::SX => Self::SXDg,
+            Self::SXDg => Self::SX,
             Self::Matrix1(m) => Self::Matrix1([
                 [m[0][0].conj(), m[1][0].conj()],
                 [m[0][1].conj(), m[1][1].conj()],
@@ -405,8 +394,8 @@ impl Gate {
             | Self::S
             | Self::Sdg
             | Self::X
-            | Self::Xsqr
-            | Self::XsqrDg
+            | Self::SX
+            | Self::SXDg
             | Self::Y
             | Self::Z
             | Self::Swap
@@ -513,13 +502,13 @@ mod test {
 
     #[test]
     fn unitary_xsqr() {
-        let res = Gate::Xsqr.compound(Gate::Xsqr.adjoint()).unwrap();
+        let res = Gate::SX.compound(Gate::SX.adjoint()).unwrap();
         assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
     #[test]
     fn unitary_xsqrdg() {
-        let res = Gate::XsqrDg.compound(Gate::XsqrDg.adjoint()).unwrap();
+        let res = Gate::SXDg.compound(Gate::SXDg.adjoint()).unwrap();
         assert!(res.matrix1() == Gate::I.matrix1(), "{:?}", res.matrix1());
     }
 
@@ -538,8 +527,8 @@ mod test {
     #[test]
     fn unitary_matrix1() {
         let m = [
-            [Complex64::new(0.0, 1.0), Complex64::new(0.0, 0.0)],
-            [Complex64::new(0.0, 0.0), Complex64::new(0.0, 1.0)],
+            [Complex64::i(), Complex64::zero()],
+            [Complex64::zero(), Complex64::i()],
         ];
         let res = Gate::Matrix1(m)
             .compound(Gate::Matrix1(m).adjoint())
@@ -569,28 +558,28 @@ mod test {
     fn unitary_matrix2() {
         let iswap = [
             [
-                Complex64::new(1.0, 0.0),
-                Complex64::new(0.0, 0.0),
-                Complex64::new(0.0, 0.0),
-                Complex64::new(0.0, 0.0),
+                Complex64::one(),
+                Complex64::zero(),
+                Complex64::zero(),
+                Complex64::zero(),
             ],
             [
-                Complex64::new(0.0, 0.0),
-                Complex64::new(0.0, 0.0),
-                Complex64::new(0.0, 1.0),
-                Complex64::new(0.0, 0.0),
+                Complex64::zero(),
+                Complex64::zero(),
+                Complex64::i(),
+                Complex64::zero(),
             ],
             [
-                Complex64::new(0.0, 0.0),
-                Complex64::new(0.0, 1.0),
-                Complex64::new(0.0, 0.0),
-                Complex64::new(0.0, 0.0),
+                Complex64::zero(),
+                Complex64::i(),
+                Complex64::zero(),
+                Complex64::zero(),
             ],
             [
-                Complex64::new(0.0, 0.0),
-                Complex64::new(0.0, 0.0),
-                Complex64::new(0.0, 0.0),
-                Complex64::new(1.0, 0.0),
+                Complex64::zero(),
+                Complex64::zero(),
+                Complex64::zero(),
+                Complex64::one(),
             ],
         ];
         let res = Gate::Matrix2(iswap)

@@ -1,5 +1,7 @@
-// Quantum teleportation for Hadamard state 1/sqrt(2) * (|0> + |1>)
+// Quantum teleportation for Hadamard state 1/sqrt(2) * (|0> - |1>) from qubit
+// 0 to qubit 2.
 use num_complex::Complex64;
+use num_traits::{One, Zero};
 use rand_chacha::ChaCha8Rng;
 use rand_chacha::rand_core::SeedableRng;
 use std::f64::consts::FRAC_1_SQRT_2;
@@ -34,14 +36,14 @@ fn main() {
     }
 
     let check_amplitudes = vec![
-        Complex64::new(0.0, 0.0),
-        Complex64::new(0.0, 0.0),
-        FRAC_1_SQRT_2 * Complex64::new(1.0, 0.0),
-        Complex64::new(0.0, 0.0),
-        Complex64::new(0.0, 0.0),
-        Complex64::new(0.0, 0.0),
-        -FRAC_1_SQRT_2 * Complex64::new(1.0, 0.0),
-        Complex64::new(0.0, 0.0),
+        Complex64::zero(),
+        Complex64::zero(),
+        FRAC_1_SQRT_2 * Complex64::one(),
+        Complex64::zero(),
+        Complex64::zero(),
+        Complex64::zero(),
+        -FRAC_1_SQRT_2 * Complex64::one(),
+        Complex64::zero(),
     ];
 
     let amp_diff: f64 = check_amplitudes

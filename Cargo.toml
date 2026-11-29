@@ -11,5 +11,6 @@ rust-version = "1.85"
 
 [workspace.dependencies]
 num-complex = "0.4"
+num-traits = "0.2"
 rand_chacha = "0.10.0"
 rand_core = "0.10.0"

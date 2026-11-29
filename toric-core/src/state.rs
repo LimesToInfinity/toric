@@ -1,6 +1,7 @@
 use crate::gates::Gate;
 use crate::kernels;
 use num_complex::Complex64;
+use num_traits::{One, Zero};
 use rand_core::Rng;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -19,8 +20,8 @@ impl StateVector {
     pub fn basis(n: usize, index: usize) -> Self {
         assert!(n <= Self::MAX_QUBITS, "Too many qubits: {n}");
         assert!(index < 1 << n);
-        let mut amps = vec![Complex64::new(0.0, 0.0); 1 << n];
-        amps[index] = Complex64::new(1.0, 0.0);
+        let mut amps = vec![Complex64::zero(); 1 << n];
+        amps[index] = Complex64::one();
         Self { n, amps }
     }
 
@@ -41,8 +42,9 @@ impl StateVector {
         Self::basis(n, 0)
     }
 
-    /// Measures qubit `q` in the Z-Basis and use a random `seed` to collapse
-    /// the state. Renormalizes the other states afterwards.
+    /// Measures qubit `q` in the Z-Basis, using a `Rng` to draw values from a
+    /// uniform distribution, collapsing the state. Renormalizes the other
+    /// states afterwards.
     pub fn measure(&mut self, q: usize, rng: &mut impl Rng) -> bool {
         assert!(q < self.n, "Only {0} qubits in system", self.n);
         let m_mask = 1usize << q;
@@ -125,9 +127,9 @@ mod test {
         sv.apply_1q(&[], 0, Gate::H);
         let sv_check = vec![
             Complex64::new(FRAC_1_SQRT_2, 0.0),
-            Complex64::new(0.0, 0.0),
+            Complex64::zero(),
             Complex64::new(FRAC_1_SQRT_2, 0.0),
-            Complex64::new(0.0, 0.0),
+            Complex64::zero(),
         ];
         assert!(sv.amps == sv_check);
     }
@@ -355,7 +357,7 @@ mod test {
             Complex64::new(1.0 / 2.0, 0.0),
             Complex64::new(-1.0 / 2.0, 0.0),
         ];
-        sv.apply_1q(&[], 0, Gate::Xsqr);
+        sv.apply_1q(&[], 0, Gate::SX);
         let sv_check = vec![
             Complex64::new(0.0, 1.0 / 2.0),
             Complex64::new(0.0, -1.0 / 2.0),
@@ -374,7 +376,7 @@ mod test {
             Complex64::new(1.0 / 2.0, 0.0),
             Complex64::new(-1.0 / 2.0, 0.0),
         ];
-        sv.apply_1q(&[], 0, Gate::XsqrDg);
+        sv.apply_1q(&[], 0, Gate::SXDg);
         let sv_check = vec![
             Complex64::new(0.0, -1.0 / 2.0),
             Complex64::new(0.0, 1.0 / 2.0),
@@ -435,8 +437,8 @@ mod test {
             &[],
             0,
             Gate::Matrix1([
-                [Complex64::new(0.0, 0.0), Complex64::new(1.0, 0.0)],
-                [Complex64::new(1.0, 0.0), Complex64::new(0.0, 0.0)],
+                [Complex64::zero(), Complex64::one()],
+                [Complex64::one(), Complex64::zero()],
             ]),
         );
         let sv_check = vec![
@@ -462,15 +464,15 @@ mod test {
         sv.apply_1q(&[], 0, Gate::H);
         sv.apply_2q(&[0], [1, 2], Gate::Swap);
         let sv_check = [
-                Complex64::new(0.0, 0.0),
-                Complex64::new(0.0, 0.0),
-                Complex64::new(FRAC_1_SQRT_2, 0.0),
-                Complex64::new(0.0, 0.0),
-                Complex64::new(0.0, 0.0),
-                Complex64::new(FRAC_1_SQRT_2, 0.0),
-                Complex64::new(0.0, 0.0),
-                Complex64::new(0.0, 0.0),
-            ];
+            Complex64::zero(),
+            Complex64::zero(),
+            FRAC_1_SQRT_2 * Complex64::one(),
+            Complex64::zero(),
+            Complex64::zero(),
+            FRAC_1_SQRT_2 * Complex64::one(),
+            Complex64::zero(),
+            Complex64::zero(),
+        ];
         assert!(sv.amps == sv_check, "{:#?}", sv.amps);
     }
 
@@ -497,28 +499,28 @@ mod test {
         let mut sv = StateVector::basis(5, 1);
         let iswapdg = [
             [
-                Complex64::new(1.0, 0.0),
-                Complex64::new(0.0, 0.0),
-                Complex64::new(0.0, 0.0),
-                Complex64::new(0.0, 0.0),
+                Complex64::one(),
+                Complex64::zero(),
+                Complex64::zero(),
+                Complex64::zero(),
             ],
             [
-                Complex64::new(0.0, 0.0),
-                Complex64::new(0.0, 0.0),
-                Complex64::new(0.0, -1.0),
-                Complex64::new(0.0, 0.0),
+                Complex64::zero(),
+                Complex64::zero(),
+                -Complex64::i(),
+                Complex64::zero(),
             ],
             [
-                Complex64::new(0.0, 0.0),
-                Complex64::new(0.0, -1.0),
-                Complex64::new(0.0, 0.0),
-                Complex64::new(0.0, 0.0),
+                Complex64::zero(),
+                -Complex64::i(),
+                Complex64::zero(),
+                Complex64::zero(),
             ],
             [
-                Complex64::new(0.0, 0.0),
-                Complex64::new(0.0, 0.0),
-                Complex64::new(0.0, 0.0),
-                Complex64::new(1.0, 0.0),
+                Complex64::zero(),
+                Complex64::zero(),
+                Complex64::zero(),
+                Complex64::one(),
             ],
         ];
         let mut swapped_sv = StateVector::basis(5, 4);
@@ -530,13 +532,13 @@ mod test {
     #[test]
     fn new_state_vector() {
         let sv = StateVector::new(5);
-        assert!(sv.amps[0] == Complex64::new(1.0, 0.0));
+        assert!(sv.amps[0] == Complex64::one());
     }
 
     #[test]
     fn custom_state_vector() {
         let sv = StateVector::basis(5, 4);
-        assert!(sv.amps[4] == Complex64::new(1.0, 0.0));
+        assert!(sv.amps[4] == Complex64::one());
     }
 
     #[test]
@@ -556,14 +558,14 @@ mod test {
         sv.apply_1q(&[0, 1], 2, Gate::X);
 
         let check_amps = vec![
-            Complex64::new(FRAC_1_SQRT_2, 0.0),
-            Complex64::new(0.0, 0.0),
-            Complex64::new(0.0, 0.0),
-            Complex64::new(0.0, 0.0),
-            Complex64::new(0.0, 0.0),
-            Complex64::new(0.0, 0.0),
-            Complex64::new(0.0, 0.0),
-            Complex64::new(FRAC_1_SQRT_2, 0.0),
+            FRAC_1_SQRT_2 * Complex64::one(),
+            Complex64::zero(),
+            Complex64::zero(),
+            Complex64::zero(),
+            Complex64::zero(),
+            Complex64::zero(),
+            Complex64::zero(),
+            FRAC_1_SQRT_2 * Complex64::one(),
         ];
         assert!(sv.amps == check_amps);
     }

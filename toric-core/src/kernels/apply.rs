@@ -27,7 +27,7 @@ pub(crate) fn apply_1q_masked(n: usize, amps: &mut [Complex64], c: &[usize], t: 
             fast_1q_iteration(n, t, c, apply_p);
         }
         Gate::S => {
-            let img = Complex64::new(0.0, 1.0);
+            let img = Complex64::i();
             let t_mask = 1 << t;
             let apply_s = |i0: usize| {
                 amps[i0 | t_mask] *= img;
@@ -35,7 +35,7 @@ pub(crate) fn apply_1q_masked(n: usize, amps: &mut [Complex64], c: &[usize], t: 
             fast_1q_iteration(n, t, c, apply_s);
         }
         Gate::Sdg => {
-            let img = Complex64::new(0.0, -1.0);
+            let img = -Complex64::i();
             let t_mask = 1 << t;
             let apply_s = |i0: usize| {
                 amps[i0 | t_mask] *= img;
@@ -64,7 +64,7 @@ pub(crate) fn apply_1q_masked(n: usize, amps: &mut [Complex64], c: &[usize], t: 
             fast_1q_iteration(n, t, c, apply_x);
         }
         Gate::Y => {
-            let img = Complex64::new(0.0, 1.0);
+            let img = Complex64::i();
             let img_conj = img.conj();
             let t_mask = 1 << t;
             let apply_y = |i0: usize| {
@@ -83,8 +83,8 @@ pub(crate) fn apply_1q_masked(n: usize, amps: &mut [Complex64], c: &[usize], t: 
         | Gate::RX(_)
         | Gate::RY(_)
         | Gate::U(_, _, _)
-        | Gate::Xsqr
-        | Gate::XsqrDg
+        | Gate::SX
+        | Gate::SXDg
         | Gate::Matrix1(_) => {
             let u = g.matrix1().unwrap();
             let t_mask = 1 << t;
@@ -102,15 +102,21 @@ pub(crate) fn apply_1q_masked(n: usize, amps: &mut [Complex64], c: &[usize], t: 
 
 /// Depending on the given gate `g`, hands over the closure needed for
 /// `fast_2q_iteration` to be applied.
-pub(crate) fn apply_2q_masked(n: usize, amps: &mut [Complex64], c: &[usize], t: [usize; 2], g: Gate) {
+pub(crate) fn apply_2q_masked(
+    n: usize,
+    amps: &mut [Complex64],
+    c: &[usize],
+    t: [usize; 2],
+    g: Gate,
+) {
     match g {
         Gate::H
         | Gate::I
         | Gate::S
         | Gate::Sdg
         | Gate::X
-        | Gate::Xsqr
-        | Gate::XsqrDg
+        | Gate::SX
+        | Gate::SXDg
         | Gate::Y
         | Gate::Z
         | Gate::T
@@ -120,27 +126,33 @@ pub(crate) fn apply_2q_masked(n: usize, amps: &mut [Complex64], c: &[usize], t: 
         | Gate::RY(_)
         | Gate::RZ(_)
         | Gate::P(_)
-        | Gate::Matrix1(_) => (),
+        | Gate::Matrix1(_) => unreachable!("Called function with gate of arity unequal to 2"),
         Gate::I2 => (),
         Gate::Swap | Gate::ISwap | Gate::ISwapDg => {
-            let factor = match g {
-                Gate::Swap => Complex64::new(1.0, 0.0),
-                Gate::ISwap => Complex64::new(0.0, 1.0),
-                Gate::ISwapDg => Complex64::new(0.0, -1.0),
-                _ => unreachable!("Gate should always be a swap gate"),
-            };
             let t1_mask = 1usize << t[0];
             let t2_mask = 1usize << t[1];
-            let apply_gate = |i: usize| {
-                if factor == Complex64::new(1.0, 0.0) {
-                    amps.swap(i | t1_mask, i | t2_mask);
-                } else {
-                    amps.swap(i | t1_mask, i | t2_mask);
-                    amps[i | t1_mask] *= factor;
-                    amps[i | t2_mask] *= factor;
+            match g {
+                Gate::Swap => {
+                    fast_2q_iteration(n, t, c, |i: usize| amps.swap(i | t1_mask, i | t2_mask));
                 }
+                Gate::ISwap => {
+                    let factor = Complex64::i();
+                    fast_2q_iteration(n, t, c, |i: usize| {
+                        amps.swap(i | t1_mask, i | t2_mask);
+                        amps[i | t1_mask] *= factor;
+                        amps[i | t2_mask] *= factor;
+                    });
+                }
+                Gate::ISwapDg => {
+                    let factor = -Complex64::i();
+                    fast_2q_iteration(n, t, c, |i: usize| {
+                        amps.swap(i | t1_mask, i | t2_mask);
+                        amps[i | t1_mask] *= factor;
+                        amps[i | t2_mask] *= factor;
+                    });
+                }
+                _ => unreachable!("Gate should always be a swap gate"),
             };
-            fast_2q_iteration(n, t, c, apply_gate);
         }
         Gate::Matrix2(u) => {
             let t1_mask = 1 << t[0];
